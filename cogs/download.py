@@ -45,7 +45,7 @@ class Download(commands.Cog):
 
     async def dw_channel(self, channel):
         content = []
-        async for m in channel.history():
+        async for m in channel.history(limit=None):
             l = log(m)
             content.append(l)
         return content
