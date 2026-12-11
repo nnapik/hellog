@@ -89,8 +89,12 @@ class Prihlasky(commands.Cog):
                 if response.status != 204:
                     await self.bot.send_to_admin(str(response.status))
 
+    @commands.has_any_role('Personalni oddeleni (HR)', 'Guild Officir', 'Admin')
     @commands.command()
     async def archiv(self, ctx):
+        await self._archive_application(ctx)
+
+    async def _archive_application(self, ctx):
         channel = ctx.channel
         if channel.name.startswith('prihlaska-'):
             for category in ctx.guild.categories:
