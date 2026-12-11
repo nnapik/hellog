@@ -27,7 +27,6 @@ class MyBot(commands.Bot):
         self.logChannels = {}
         self.logSpamChannels = {}
         self.deleteChannels = {}
-        self.role_cache = {}
         self.role_channels = {}
         self.prihlasky_secret = prihlasky_secret
         self.prihlasky_url = prihlasky_url
@@ -87,17 +86,7 @@ class MyBot(commands.Bot):
         self.admin = self.application.owner
 
     def get_role(self, guild, role_name):
-        if guild.id not in self.role_cache:
-            self.role_cache[guild.id] = {}
-        if role_name not in self.role_cache[guild.id]:
-            for role in guild.roles:
-                if role.name == role_name:
-                    self.role_cache[guild.id][role_name] = role.id
-        role_id = self.role_cache[guild.id][role_name]
-        if role_id is None:
-            return None
-
-        return guild.get_role(role_id)
+        return discord.utils.get(guild.roles, name=role_name)
 
     async def send_to_admin(self, message=None, embed=None):
         if not hasattr(self, 'admin') or self.admin is None:
