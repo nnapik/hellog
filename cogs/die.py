@@ -5,6 +5,7 @@ class Die(commands.Cog):
         self.bot = bot
         bot.logger.info("die cog initialized")
 
+    @commands.is_owner()
     @commands.command()
     async def die(self, ctx):
         await ctx.send("dying as requested")
