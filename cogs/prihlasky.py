@@ -1,5 +1,4 @@
 import re
-import importlib
 import aiohttp
 from discord.ext import commands
 from discord import TextChannel
@@ -114,53 +113,61 @@ class Prihlasky(commands.Cog):
     @commands.has_any_role('Personalni oddeleni (HR)', 'Guild Officir', 'Admin')
     @commands.command()
     async def inv_r(self, ctx):
-        await self.inv(ctx)
-        channel = ctx.channel
-        if channel.name.startswith('prihlaska-'):
-            nick = re.match(r'prihlaska-(.*)', channel.name)[1].title()
-            messages = [h async for h in channel.history(limit=123)]
-            first = messages[-1]
-            author = first.author
-            ratail_role = self.bot.get_role(ctx.guild, self.retail_role_name)
-            if ratail_role is None:
-                raise GuildApplicationException("Couldn't identify roles")
-            await author.add_role(ratail_role)
-
+        await self._invite(ctx, self.retail_role_name)
 
     @commands.has_any_role('Personalni oddeleni (HR)', 'Guild Officir', 'Admin')
     @commands.command()
     async def inv_f(self, ctx):
-        await self.inv(ctx)
-        channel = ctx.channel
-        if channel.name.startswith('prihlaska-'):
-            nick = re.match(r'prihlaska-(.*)', channel.name)[1].title()
-            messages = [h async for h in channel.history(limit=123)]
-            first = messages[-1]
-            author = first.author
-            forever_role = self.bot.get_role(ctx.guild, self.forever_role_name)
-            if forever_role is None:
-                raise GuildApplicationException("Couldn't identify roles")
-            await author.add_role(forever_role)
-
+        await self._invite(ctx, self.forever_role_name)
 
     @commands.has_any_role('Personalni oddeleni (HR)', 'Guild Officir', 'Admin')
     @commands.command()
     async def inv(self, ctx):
-        await self.archiv(ctx)
+        await self._invite(ctx)
+
+    async def _get_applicant(self, ctx):
         channel = ctx.channel
-        if channel.name.startswith('prihlaska-'):
-            nick = re.match(r'prihlaska-(.*)', channel.name)[1].title()
-            messages = [h async for h in channel.history(limit=123)]
-            first = messages[-1]
-            author = first.author
-            init_role = self.bot.get_role(ctx.guild, self.init_role_name)
-            member_role = self.bot.get_role(ctx.guild, self.member_role_name)
-            if (member_role is None or init_role is None):
-                raise GuildApplicationException("Couldn't identify roles")
-            await author.add_roles(member_role)
-            if ((author.get_role(init_role.id)) is not None):
-                await author.remove_roles(init_role, reason="invited")
-            await author.edit(nick=nick)
+        if ctx.guild is None or not isinstance(channel, TextChannel):
+            raise GuildApplicationException("Invitation requires an application text channel")
+        prefix = 'prihlaska-'
+        if not channel.name.startswith(prefix):
+            raise GuildApplicationException("Invitation requires an application channel")
+        nickname = channel.name[len(prefix):]
+        if nickname in ('', 'prazdna', 'null'):
+            raise GuildApplicationException("Application has no character name")
+
+        first = None
+        async for message in channel.history(limit=1, oldest_first=True):
+            first = message
+            break
+        if first is None:
+            raise GuildApplicationException("Application channel is empty")
+        author = first.author
+        member = ctx.guild.get_member(author.id)
+        if member is None:
+            raise GuildApplicationException("Applicant is not available in the server member cache")
+        if member.bot:
+            raise GuildApplicationException("The first application message belongs to a bot")
+        return member, nickname.title()
+
+    async def _invite(self, ctx, version_role_name=None):
+        member, nickname = await self._get_applicant(ctx)
+        role_names = [self.init_role_name, self.member_role_name]
+        if version_role_name is not None:
+            role_names.append(version_role_name)
+        roles = []
+        for name in role_names:
+            role = self.bot.get_role(ctx.guild, name)
+            if role is None:
+                raise GuildApplicationException(f"Couldn't identify role: {name}")
+            roles.append(role)
+
+        init_role, *roles_to_add = roles
+        await member.add_roles(*roles_to_add, reason="invited")
+        if member.get_role(init_role.id) is not None:
+            await member.remove_roles(init_role, reason="invited")
+        await member.edit(nick=nickname)
+        await self._archive_application(ctx)
 
 class GuildApplicationException(Exception):
     def __init__(self,message):
